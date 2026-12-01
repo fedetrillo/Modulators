@@ -4,7 +4,7 @@
 
 - When LUNA closes the window or quits, the Add On now closes its connection to LUNA and stops, instead of staying behind.
 - **Memory:** closing the window now unloads the Add On, so LUNA gets its memory back; it opens fresh next time.
-- **Colour:** the 7 accent colours are back (the button next to the guide), like in the other add-ons. Blue is the default.
+- **Colour:** the 7 accent colours are back (the button next to the guide), like in the other add-ons. Purple is the default.
 - **Solid colours:** the accent colour is now one flat colour, without gradients.
 - The guide's buttons no longer spill out of their box in some languages.
 
