@@ -3,7 +3,7 @@
   "id": "com.fedetrillo.modulators",
   "title": "Modulators",
   "name": "Modulators",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "manufacturer": "Fede Trillo",
   "contact": "fedetrillo@gmail.com",
   "description": "Tempo-synced movement for anything in LUNA. Sine, ramp, S&H, pump and more on volume, pan, sends or any plug-in parameter, written as normal automation you can still edit. See the curve over your bars before you write it. Getting-started guide, 7 languages.",
@@ -22,5 +22,6 @@
   "floating": true,
   "show_with_session": true,
   "width": 900,
-  "height": 520
+  "height": 520,
+  "unload_on_close": true
 }

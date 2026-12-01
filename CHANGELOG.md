@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 — 2026-11-30
+
+- When LUNA closes the window or quits, the Add On now closes its connection to LUNA and stops, instead of staying behind.
+- **Memory:** closing the window now unloads the Add On, so LUNA gets its memory back; it opens fresh next time.
+- **Colour:** the 7 accent colours are back (the button next to the guide), like in the other add-ons. Blue is the default.
+- **Solid colours:** the accent colour is now one flat colour, without gradients.
+- The guide's buttons no longer spill out of their box in some languages.
+
 ## 1.0.4 — 2026-11-27
 
 - **Fixed on Windows (for real this time):** LUNA on Windows sizes the page to the window's outer size, frame and title bar included, so the bottom 39 px and the right 16 px were hidden. The page now leaves that space out on Windows, so the controls at the bottom and the language menu show in full.

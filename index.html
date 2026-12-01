@@ -6,19 +6,19 @@
   <style>
     :root, [data-theme="dark"] {
       --plate: #141619; --panel: #1d2024; --panel2: #24282d; --well: #101215; --edge: #2c3036;
-      --text: #f1f0ec; --dim: #858a93; --silk: #b9bdc5; --acc: #b57bff; --acc2: #ff5fb0; --ink: #1a0f1f;
+      --text: #f1f0ec; --dim: #858a93; --silk: #b9bdc5; --acc: #b57bff; --acc2: #b57bff; --ink: #1a0f1f;
       --ok: #3ddc84; --bad: #ff5a6a; color-scheme: dark;
     }
     [data-theme="grey"] {
       --plate: #4a4e55; --panel: #555a62; --panel2: #5d626a; --well: #41454b; --edge: #6a6f78;
-      --text: #f6f5f1; --dim: #c9ccd1; --silk: #e1e3e6; --acc: #c99bff; --acc2: #ff86c3; --ink: #1a0f1f;
+      --text: #f6f5f1; --dim: #c9ccd1; --silk: #e1e3e6; --acc: #c99bff; --acc2: #c99bff; --ink: #1a0f1f;
       --ok: #7ef0ae; --bad: #ff9aa3;
     }
     /* What is being modulated sets the colours: mixer (default), sends, plug-ins */
-    [data-kind="send"] { --acc: #4cc3ff; --acc2: #5b6cff; --ink: #06131f; }
-    [data-kind="fx"] { --acc: #2ee6a6; --acc2: #9be14a; --ink: #0b1a10; }
-    [data-theme="grey"][data-kind="send"] { --acc: #7fd4ff; --acc2: #8f9bff; }
-    [data-theme="grey"][data-kind="fx"] { --acc: #5ff0bd; --acc2: #b8ee7a; }
+    [data-kind="send"] { --acc: #4cc3ff; --acc2: #4cc3ff; --ink: #06131f; }
+    [data-kind="fx"] { --acc: #2ee6a6; --acc2: #2ee6a6; --ink: #0b1a10; }
+    [data-theme="grey"][data-kind="send"] { --acc: #7fd4ff; --acc2: #7fd4ff; }
+    [data-theme="grey"][data-kind="fx"] { --acc: #5ff0bd; --acc2: #5ff0bd; }
     /* Modulated parameters wear their category's colour */
     .k-mix { --kc: #c08bff; } .k-send { --kc: #5cc8ff; } .k-fx { --kc: #39e3a5; }
     [data-theme="grey"] .k-mix { --kc: #d9b6ff; } [data-theme="grey"] .k-send { --kc: #9adcff; } [data-theme="grey"] .k-fx { --kc: #7ff2c6; }
@@ -32,9 +32,9 @@
     #pickBtn.mod { color: var(--acc); }
     #wave .ghost { fill: none; stroke: var(--text); stroke-width: 1.4; opacity: .35; stroke-dasharray: 4 3; }
     .kdot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
-    .kdot.mix { background: linear-gradient(135deg, #b57bff, #ff5fb0); }
-    .kdot.send { background: linear-gradient(135deg, #4cc3ff, #5b6cff); }
-    .kdot.fx { background: linear-gradient(135deg, #2ee6a6, #9be14a); }
+    .kdot.mix { background: #b57bff; }
+    .kdot.send { background: #4cc3ff; }
+    .kdot.fx { background: #2ee6a6; }
     .ghead { display: flex; align-items: center; gap: 7px; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; }
@@ -105,7 +105,7 @@
     .shape svg { width: 36px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .shape span { font-size: 10px; font-weight: 700; }
     .shape:hover { color: var(--text); border-color: var(--silk); }
-    .shape.on { color: var(--ink); background: linear-gradient(135deg, var(--acc), var(--acc2)); border: 0; }
+    .shape.on { color: var(--ink); background: var(--acc); border: 0; }
     .knobrow { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
     .knob { display: flex; flex-direction: column; align-items: center; width: 64px; }
     .knob svg { width: 44px; height: 44px; cursor: ns-resize; touch-action: none; }
@@ -119,16 +119,45 @@
     .btn:hover { border-color: var(--silk); }
     .btn:disabled { opacity: .4; cursor: default; }
     .btn svg { width: 16px; height: 16px; }
-    .btn.main { background: linear-gradient(90deg, var(--acc), var(--acc2)); border: 0; color: var(--ink); font-weight: 800; padding: 7px 20px; font-size: 13px; }
+    .btn.main { background: var(--acc); border: 0; color: var(--ink); font-weight: 800; padding: 7px 20px; font-size: 13px; }
     .foot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--edge); }
     .status { font-size: 12px; color: var(--dim); }
     .status.ok { color: var(--ok); } .status.bad { color: var(--bad); }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+    [data-color="yellow"] { --acc: #ffd23f; --acc2: #ffd23f; --ink: #1f1600; }
+    [data-color="orange"] { --acc: #ffa94d; --acc2: #ffa94d; --ink: #1f0c00; }
+    [data-color="red"]    { --acc: #ff6b6b; --acc2: #ff6b6b; --ink: #1f0508; }
+    [data-color="green"]  { --acc: #2ee6a6; --acc2: #2ee6a6; --ink: #0b1a10; }
+    [data-color="blue"]   { --acc: #4cc3ff; --acc2: #4cc3ff; --ink: #06131f; }
+    [data-color="pink"]   { --acc: #ff86c8; --acc2: #ff86c8; --ink: #1f0612; }
+    [data-color="purple"] { --acc: #c08bff; --acc2: #c08bff; --ink: #12081f; }
+    [data-theme="grey"][data-color="yellow"] { --acc: #ffdc66; --acc2: #ffdc66; }
+    [data-theme="grey"][data-color="orange"] { --acc: #ffbd73; --acc2: #ffbd73; }
+    [data-theme="grey"][data-color="red"]    { --acc: #ff8f8f; --acc2: #ff8f8f; }
+    [data-theme="grey"][data-color="green"]  { --acc: #5ff0bd; --acc2: #5ff0bd; }
+    [data-theme="grey"][data-color="blue"]   { --acc: #7fd4ff; --acc2: #7fd4ff; }
+    [data-theme="grey"][data-color="pink"]   { --acc: #ffa6d6; --acc2: #ffa6d6; }
+    [data-theme="grey"][data-color="purple"] { --acc: #d4adff; --acc2: #d4adff; }
+    .colors { position: relative; }
+    #colorBtn { width: 30px; height: 28px; border-radius: 9px; border: 1px solid var(--edge); background: var(--well); display: grid; place-items: center; padding: 0; }
+    #colorBtn i, .sw { width: 14px; height: 14px; border-radius: 50%; background: var(--acc); display: block; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+    #colorBtn.open { border-color: var(--acc); }
+    .menu { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: 150px; padding: 5px; background: var(--panel2); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; }
+    .menu[hidden] { display: none; }
+    .menu button { display: flex; align-items: center; gap: 9px; border: 0; background: none; padding: 5px 8px; border-radius: 7px; font-weight: 700; font-size: 12px; text-align: left; }
+    .menu button:hover { background: var(--well); }
+    .menu button span { flex: 1; }
+    .menu button svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+    .menu button.on svg { visibility: visible; }
+  </style>
+  <style>
+    .kbase, .kknurl, .kcap { display: none; }
   </style>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute"><defs>
     <linearGradient id="kgrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--acc)"/><stop offset="1" stop-color="var(--acc2)"/></linearGradient>
+    <radialGradient id="kcap" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="var(--ll-cap)"/><stop offset="1" stop-color="var(--ll-cap2)"/></radialGradient>
   </defs></svg>
   <div class="top">
     <h1>Modulators <small id="ver"></small></h1>
@@ -140,6 +169,7 @@
     </div>
     <span class="grow"></span>
     <button id="help"></button>
+    <div class="colors"><button id="colorBtn" aria-haspopup="true"><i></i></button><div class="menu" id="colorMenu" hidden></div></div>
     <div class="theme">
       <button data-t="dark" id="tDark"><svg viewBox="0 0 16 16"><path d="M13.5 10.2A6 6 0 0 1 5.8 2.5a6 6 0 1 0 7.7 7.7z" fill="currentColor"/></svg></button>
       <button data-t="grey" id="tGrey"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg></button>
@@ -171,6 +201,7 @@
     <button class="btn main" id="write"></button>
   </div>
   <script src="vendor/luna.global.js"></script>
+  <script src="closeout.js"></script>
   <script src="copy.js"></script>
   <script src="tour.js"></script>
   <script src="main.js"></script>

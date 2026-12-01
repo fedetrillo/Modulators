@@ -5,8 +5,7 @@ or any plug-in or instrument parameter, written as normal automation you can sti
 curve over your bars before you write it.
 
 <p>
-  <img src="docs/screenshot-dark.png" alt="Modulators, dark theme" width="460">
-  <img src="docs/screenshot-grey.png" alt="Modulators, grey theme" width="460">
+  <img src="docs/screenshot.png" alt="Modulators" width="900">
 </p>
 
 ## Features
