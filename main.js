@@ -7,7 +7,7 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
-  const VERSION = '1.1.0';
+  const VERSION = '1.1.1';
   const KEY = 'com.fedetrillo.modulators.';
   const store = {
     get: (k) => { try { return JSON.parse(localStorage.getItem(KEY + k)); } catch { return null; } },
@@ -33,6 +33,7 @@
     pt: {"instrument": "instrumento", "_name": "Português", "target": "Destino:", "noTrack": "Seleciona uma faixa no LUNA", "modulated": "Modulados", "search": "Procurar parâmetro…", "mix": "Mistura", "volume": "Volume", "pan": "Panorama", "panStereo": "Panorama (estéreo, mantém a largura)", "panL": "Pan esquerdo", "panR": "Pan direito", "mute": "Mute (em cima toca, em baixo silêncio)", "sends": "Envios", "sendN": "Envio {n}", "span": "Onde", "spanSel": "Seleção / loop", "bars1": "1 compasso", "fromCursor": "(a partir do cursor)", "shape": "Forma", "rate": "Velocidade", "feelN": "Normal", "feelT": "Tercina", "feelD": "Pontuado", "sine": "Seno", "triangle": "Triângulo", "square": "Quadrada", "sawUp": "Rampa ↑", "sawDown": "Rampa ↓", "random": "Aleatória", "sh": "S&H", "pump": "Bombeamento", "kMin": "Mínimo", "kMax": "Máximo", "kPhase": "Fase", "kSmooth": "Suavização", "dice": "Surpreende-me", "write": "Escrever automação", "clear": "Apagar no intervalo", "undo": "Desfazer", "written": "{n} pontos escritos em {p}", "cleared": "Automação apagada no intervalo", "undone": "Desfeito", "measuring": "A medir o parâmetro…", "writing": "A escrever…", "failed": "Erro: {e}", "noParam": "Escolhe um parâmetro", "modeRead": "Pus a faixa em automação «read» para se ouvir.", "waiting": "À espera do LUNA…", "noSession": "Abre uma sessão no LUNA.", "report": "Relatório copiado", "dark": "Escuro", color: "Cor", cYellow: "Amarelo", cOrange: "Laranja", cRed: "Vermelho", cGreen: "Verde", cBlue: "Azul", cPink: "Rosa", cPurple: "Roxo", "grey": "Cinzento", "bars": "compassos"},
   };
   for (const [c, v] of Object.entries({"es": "Este parámetro va por pasos ({n} posiciones): la curva salta de una a otra", "en": "This parameter has steps ({n} positions): the curve jumps between them", "ca": "Aquest paràmetre va per passos ({n} posicions): la corba salta d’una a l’altra", "fr": "Ce paramètre est à crans ({n} positions) : la courbe saute de l’une à l’autre", "de": "Dieser Parameter hat Stufen ({n} Stellungen): die Kurve springt zwischen ihnen", "it": "Questo parametro va a scatti ({n} posizioni): la curva salta dall’una all’altra", "pt": "Este parâmetro funciona por passos ({n} posições): a curva salta entre elas"})) if (I18N[c]) I18N[c].stepNote = v;
+  for (const [c, v] of Object.entries({ es: 'Ocupado: terminando en {t}…', en: 'Busy: finishing on {t}…', ca: 'Ocupat: acabant a {t}…', fr: 'Occupé : je termine sur {t}…', de: 'Beschäftigt: {t} wird noch fertig…', it: 'Occupato: sto finendo su {t}…', pt: 'Ocupado: a terminar em {t}…' })) I18N[c].busyOn = v;
   let lang = store.get('lang') ?? (() => { for (const l of navigator.languages ?? [navigator.language]) { const c = String(l || '').slice(0, 2).toLowerCase(); if (I18N[c]) return c; } return 'en'; })();
   const t = (k, v = {}) => String(I18N[lang][k] ?? I18N.en[k] ?? k).replace(/\{(\w+)\}/g, (m, x) => (x in v ? String(v[x]) : m));
 
@@ -195,14 +196,27 @@
     if (s !== built) return;
     await s.musical.ready();
     say(null);
-    const tr = s.transport, tl = s.musical.timeline, ctx = s.context;
+    const tr = s.transport, tl = s.musical.timeline;
     const TPB = Luna.TICKS_PER_BEAT;
-    let busy = false, lastSteps = 0;
+    let busy = false, busyTrack = null, loading = false, lastSteps = 0;
+    const live = () => s === built;   // false once another session has taken over the window
 
-    const track = () => {
-      const ids = ctx.selectionTracks.value ?? [];
-      return ids.map((id) => s.tracks.byId(id)).find(Boolean) ?? s.tracks.byId(ctx.lastSelectedTrack.value) ?? null;
+    // Each LUNA window keeps its own focused track and selection, in its own context: `main`, and
+    // `alt_N` for the extra windows. `ctx` is the one the user last clicked in.
+    let ctx = s.context;
+    const windowOf = (c) => String(c.path).split('/').pop();
+    const trackIn = (c) => {
+      const focused = s.tracks.byId(c.lastSelectedTrack.value);
+      if (focused) return focused;
+      const ids = c.selectionTracks.value;
+      return (Array.isArray(ids) ? ids : []).map((id) => s.tracks.byId(id)).find(Boolean) ?? null;
     };
+    // The track being worked on: LUNA's focused track, which also moves when an insert or a channel
+    // strip is clicked. The selection only decides when the focus is on no track (a bus, or nothing).
+    const track = () => trackIn(ctx);
+    const refreshButtons = () => { if (live()) $('write').disabled = $('clear').disabled = busy || loading || !params.length; };
+    // Progress of a job; if the user has moved to another track meanwhile, say which one it is on.
+    const progress = (key) => { if (busyTrack && paramTrack !== busyTrack) say('busyOn', { t: busyTrack.name.value }); else if (key) say(key); };
     // The span to write: the selection, else the loop, else bars from the selection start or cursor.
     function span() {
       const S = ctx.selectionStart.value, E = ctx.selectionStop.value;
@@ -250,30 +264,41 @@
     // ---- Parameters of the selected track ------------------------------------------------------------
     let params = [];   // [{ key, label, control }]
     let paramTrack = null;
-    async function loadParams() {
+    let loadSeq = 0;
+    function loadParams() {
+      return loadTrack().catch((e) => { note('params failed', { e: errText(e) }); loading = false; refreshButtons(); });
+    }
+    async function loadTrack() {
+      if (!live()) return;
+      const seq = ++loadSeq;   // a newer load (another track) makes this one stop
       const tk = track();
+      const moved = tk !== paramTrack;
       paramTrack = tk;
+      loading = true;
       $('trackName').textContent = tk ? tk.name.value : t('noTrack');
-      params = [];
+      if (moved) { params = []; ghost = null; handAuto.clear(); renderPicker(); redraw(); }
+      refreshButtons();
+      if (busy) progress();
+      const list = [];
       if (tk) {
         // Mixer: volume, pan (one control on mono, a left/right pair on stereo), mute, sends.
         const ctl = (out, name) => { try { return out?.controls?.items?.find((c) => c.name?.value === name || c.controlType?.value === name || c.path?.endsWith(`/${name}`)) ?? null; } catch { return null; } };
         await tk.main?.controls?.load?.().catch(() => undefined);
         const main = tk.main;
-        const g = ctl(main, 'gain'); if (g) params.push({ key: 'gain', group: t('mix'), label: t('volume'), control: g });
+        const g = ctl(main, 'gain'); if (g) list.push({ key: 'gain', group: t('mix'), label: t('volume'), control: g });
         const pm = ctl(main, 'pan'), pl = ctl(main, 'pan_left'), pr = ctl(main, 'pan_right');
-        if (pm) params.push({ key: 'pan', group: t('mix'), label: t('pan'), control: pm });
+        if (pm) list.push({ key: 'pan', group: t('mix'), label: t('pan'), control: pm });
         if (pl && pr) {
-          params.push({ key: 'panLR', group: t('mix'), label: t('panStereo'), pair: [pl, pr] });
-          params.push({ key: 'panL', group: t('mix'), label: t('panL'), control: pl }, { key: 'panR', group: t('mix'), label: t('panR'), control: pr });
+          list.push({ key: 'panLR', group: t('mix'), label: t('panStereo'), pair: [pl, pr] });
+          list.push({ key: 'panL', group: t('mix'), label: t('panL'), control: pl }, { key: 'panR', group: t('mix'), label: t('panR'), control: pr });
         }
-        const m = ctl(main, 'mute'); if (m) params.push({ key: 'mute', group: t('mix'), label: t('mute'), control: m, step: true, isMute: true });
+        const m = ctl(main, 'mute'); if (m) list.push({ key: 'mute', group: t('mix'), label: t('mute'), control: m, step: true, isMute: true });
         await tk.outputs?.load?.().catch(() => undefined);
         for (const out of tk.outputs?.items ?? []) {
           const id = out.path?.split('/').pop() ?? '';
           if (!/^send_\d+$/.test(id) || out.assigned === false) continue;
           await out.controls?.load?.().catch(() => undefined);
-          const sg = ctl(out, 'gain'); const dest = out.destination?.value?.name ?? ''; if (sg) params.push({ key: `send:${id}`, group: t('sends'), label: `${t('sendN', { n: Number(id.slice(5)) + 1 })}${dest ? ` → ${dest}` : ''}`, control: sg });
+          const sg = ctl(out, 'gain'); const dest = out.destination?.value?.name ?? ''; if (sg) list.push({ key: `send:${id}`, group: t('sends'), label: `${t('sendN', { n: Number(id.slice(5)) + 1 })}${dest ? ` → ${dest}` : ''}`, control: sg });
         }
         // Every plug-in on the track, in every slot that holds one: the instrument first, then the
         // MIDI effects, the inserts, and LUNA's console and tape. (loadedEffects lists only the
@@ -292,13 +317,15 @@
           // back to every control that has a name, so the plug-in is never missing from the list.
           const ready = fx.params, named = (fx.controls?.items ?? []).filter((c) => c.name?.value);
           slotInfo.push(`${slot}:${fx.pluginName.value}:${ready.length}/${named.length}`);
-          for (const p of (ready.length ? ready : named)) if (p.automatable.value !== false) params.push({ key: `fx:${slot}:${p.uid.value ?? p.name.value}`, group: name, label: p.name.value, control: p, step: !!p.discrete.value });
+          for (const p of (ready.length ? ready : named)) if (p.automatable.value !== false) list.push({ key: `fx:${slot}:${p.uid.value ?? p.name.value}`, group: name, label: p.name.value, control: p, step: !!p.discrete.value });
         }
-        note('params', { track: tk.name.value, n: params.length, effects: slotInfo });
+        if (seq !== loadSeq || !live()) return;
+        note('params', { track: tk.name.value, n: list.length, effects: slotInfo });
       }
+      params = list; loading = false;
       const want = store.get('param');
       selectedKey = params.some((p) => p.key === want) ? want : (params[0]?.key ?? '');
-      $('write').disabled = $('clear').disabled = !params.length;
+      refreshButtons();
       renderPicker();
       redraw();
       void scanHand();
@@ -324,20 +351,23 @@
     }
     const isWritten = (p) => !!paramTrack && written.some((w) => w.track === paramTrack.id && w.key === p.key);
     const isModulated = (p) => isWritten(p) || handAuto.has(p.key);
-    async function markWritten(p, on) {
-      if (!paramTrack) return;
-      written = written.filter((w) => !(w.track === paramTrack.id && w.key === p.key));
-      if (on) written.push({ track: paramTrack.id, key: p.key });
+    async function markWritten(tk, p, on) {
+      if (!tk) return;
+      written = written.filter((w) => !(w.track === tk.id && w.key === p.key));
+      if (on) written.push({ track: tk.id, key: p.key });
       await saveWritten();
     }
     async function laneHasPoints(c) { try { await c.automation.load?.(); return (c.automation.breakpoints ?? []).length > 0; } catch { return false; } }
     async function scanHand() {
-      handAuto.clear();
-      for (const p of params) {
+      const of = params, found = new Set();
+      for (const p of of) {
         if (p.key.startsWith('fx:')) continue;
         const cs = p.pair ?? [p.control];
-        for (const c of cs) if (await laneHasPoints(c)) { handAuto.add(p.key); break; }
+        for (const c of cs) if (await laneHasPoints(c)) { found.add(p.key); break; }
+        if (params !== of || !live()) return;
       }
+      handAuto.clear();
+      for (const k of found) handAuto.add(k);
       renderPicker();
     }
 
@@ -417,6 +447,7 @@
       const c = p.pair ? p.pair[0] : p.control;
       try {
         await c.automation.load?.();
+        if (current() !== p || !live()) return;
         const bps = c.automation.breakpoints ?? [];
         if (bps.length) {
           const tab = tables.get(c.path ?? c.uid.value);
@@ -429,7 +460,7 @@
           }
           ghost = mapped;
         }
-      } catch { ghost = null; }
+      } catch { if (current() !== p) return; ghost = null; }
       redraw();
     }
 
@@ -473,7 +504,7 @@
     async function tableFor(c) {
       const id = c.path ?? c.uid.value;
       if (tables.has(id)) return tables.get(id);
-      say('measuring');
+      progress('measuring');
       const orig = c.normalized.value;
       const table = [];
       const readAfter = async (n) => {
@@ -512,19 +543,19 @@
       out.push({ tick: E - 1, value: out.at(-1).value });
       return out.filter((p, i) => i === 0 || p.tick > out[i - 1].tick);
     }
-    async function writeLane(control, pts01) {
+    async function writeLane(control, pts01, S, E) {
       const tab = await tableFor(control);
       const pts = pts01.map((q) => ({ tick: q.tick, value: toNative(tab, q.value) }));
       const lane = control.automation;
       await lane.load?.();
-      const { S, E } = span();
       await lane.insert(pts, { startTick: S, stopTick: E });
       return pts.length;
     }
     async function write() {
       const p = current();
       if (!p || busy) { if (!p) say('noParam', {}, 'bad', 3000); return; }
-      busy = true; $('write').disabled = true;
+      const tk = paramTrack;   // the job stays on this track even if the user moves to another
+      busy = true; busyTrack = tk; refreshButtons();
       try {
         const { S, E } = span();
         let n = 0;
@@ -535,37 +566,38 @@
           const base = points(S, E);
           const clamp = (v) => Math.max(0, Math.min(1, v));
           const lo = (L.normalized.value ?? 0) <= (R.normalized.value ?? 1);
-          n += await writeLane(L, base.map((q) => ({ tick: q.tick, value: clamp(lo ? q.value - w : q.value + w) })));
-          n += await writeLane(R, base.map((q) => ({ tick: q.tick, value: clamp(lo ? q.value + w : q.value - w) })));
+          n += await writeLane(L, base.map((q) => ({ tick: q.tick, value: clamp(lo ? q.value - w : q.value + w) })), S, E);
+          n += await writeLane(R, base.map((q) => ({ tick: q.tick, value: clamp(lo ? q.value + w : q.value - w) })), S, E);
           lastSteps = 2;
         } else {
-          say('writing');
+          progress('writing');
           const steps = p.step ? Math.max(2, Math.min(33, p.control.numSteps?.value || 2)) : 0;
-          n = await writeLane(p.control, steps ? stepped(S, E, steps, !!p.isMute) : points(S, E));
+          n = await writeLane(p.control, steps ? stepped(S, E, steps, !!p.isMute) : points(S, E), S, E);
           lastSteps = 1;
         }
         let modeMsg = '';
-        if (paramTrack && ['off', undefined, null].includes(paramTrack.automationMode?.value)) { await paramTrack.setAutomationMode('read').catch(() => undefined); modeMsg = ` ${t('modeRead')}`; lastSteps++; }
-        await markWritten(p, true); renderPicker(); void loadGhost();
+        if (tk && ['off', undefined, null].includes(tk.automationMode?.value)) { await tk.setAutomationMode('read').catch(() => undefined); modeMsg = ` ${t('modeRead')}`; lastSteps++; }
+        await markWritten(tk, p, true); renderPicker(); void loadGhost();
         note('write', { param: p.label, points: n, S, E, opts });
-        say(null); $('status').textContent = t('written', { n, p: p.label }) + modeMsg; $('status').className = 'status ok';
+        say(null); $('status').textContent = t('written', { n, p: tk && tk !== paramTrack ? `${p.label} (${tk.name.value})` : p.label }) + modeMsg; $('status').className = 'status ok';
       } catch (e) { note('write failed', { e: errText(e) }); say('failed', { e: errText(e) }, 'bad', 9000); }
-      busy = false; $('write').disabled = false;
+      busy = false; busyTrack = null; refreshButtons();
     }
     async function clear() {
       const p = current();
       if (!p || busy) return;
-      busy = true;
-      try { const { S, E } = span(); const cs = p.pair ?? [p.control]; for (const c of cs) { await c.automation.load?.(); await c.automation.clear(S, E); } lastSteps = cs.length; let any = false; for (const c of cs) if (await laneHasPoints(c)) any = true; if (!any) { await markWritten(p, false); handAuto.delete(p.key); } renderPicker(); void loadGhost(); say('cleared', {}, 'ok', 4000); }
+      const tk = paramTrack;
+      busy = true; busyTrack = tk; refreshButtons();
+      try { const { S, E } = span(); const cs = p.pair ?? [p.control]; for (const c of cs) { await c.automation.load?.(); await c.automation.clear(S, E); } lastSteps = cs.length; let any = false; for (const c of cs) if (await laneHasPoints(c)) any = true; if (!any) { await markWritten(tk, p, false); if (tk === paramTrack) handAuto.delete(p.key); } renderPicker(); void loadGhost(); say('cleared', {}, 'ok', 4000); }
       catch (e) { note('clear failed', { e: errText(e) }); say('failed', { e: errText(e) }, 'bad', 8000); }
-      busy = false;
+      busy = false; busyTrack = null; refreshButtons();
     }
     $('write').onclick = () => void write();
     $('clear').onclick = () => void clear();
     $('undo').onclick = async () => { if (!lastSteps) return; try { await s.undo(lastSteps); lastSteps = 0; say('undone', {}, 'ok', 3000); } catch (e) { say('failed', { e: errText(e) }, 'bad', 6000); } };
     $('ver').onclick = async (ev) => {
       if (!ev.altKey) return;
-      const text = JSON.stringify({ version: VERSION, window: fitInfo, ua: navigator.userAgent, track: paramTrack?.name.value, param: current()?.label, span: span(), opts, log }, null, 2);
+      const text = JSON.stringify({ version: VERSION, window: fitInfo, ua: navigator.userAgent, track: paramTrack?.name.value, lunaWindow: windowOf(ctx), param: current()?.label, span: span(), opts, log }, null, 2);
       try { if (await AddOnCopy(text)) say('report', {}, 'ok', 5000); } catch { /* nothing */ }
     };
     let loadTimer;
@@ -580,7 +612,8 @@
       return `${tk.id}#${tk.stemFormat?.value}#${fx}#${outs}`;
     };
     let lastSig = '';
-    setInterval(async () => {
+    const poll = setInterval(async () => {
+      if (!live()) { clearInterval(poll); return; }
       if (busy || document.hidden) return;
       const tk = track();
       if (tk) { await tk.effects?.load?.().catch(() => undefined); for (const f of (tk.effects?.items ?? []).filter((e) => !e.isEmpty)) await f.controls?.load?.().catch(() => undefined); }
@@ -588,8 +621,27 @@
       if (sig !== lastSig) { if (lastSig) tables.clear(); lastSig = sig; reload(); }
     }, 1500);
     window.addEventListener('focus', () => { lastSig = ''; });
-    for (const p of [ctx.selectionTracks, ctx.lastSelectedTrack]) p?.onChange?.(() => { if (track() !== paramTrack) reload(); });
-    for (const p of [ctx.selectionStart, ctx.selectionStop, tr.loopStart, tr.loopStop, tr.looping, tr.playStart]) p?.onChange?.(() => redraw());
+    const follow = () => { if (track() !== paramTrack) void loadParams(); else redraw(); };
+    const heard = new Map();   // window -> its context, once listened to
+    function hearWindow(c, isNew) {
+      const from = Date.now();
+      const touched = () => {
+        if (!live() || heard.get(windowOf(c)) !== c) return;
+        // A window that has just opened reports its values as they load: that is not a click.
+        if (c !== ctx && trackIn(c) && !(isNew && Date.now() - from < 500)) ctx = c;
+        if (c === ctx) follow();
+      };
+      for (const p of [c.lastSelectedTrack, c.selectionTracks, c.selectionStart, c.selectionStop]) p.onChange(touched);
+    }
+    function hearWindows(isNew) {
+      if (!live()) return;
+      const open = [s.context, ...s.contexts.items.filter((c) => /^alt_\d+$/.test(windowOf(c)))];
+      for (const c of open) if (!heard.has(windowOf(c))) { heard.set(windowOf(c), c); hearWindow(c, isNew); }
+      for (const [k, c] of heard) if (!open.includes(c)) { heard.delete(k); if (c === ctx) { ctx = s.context; follow(); } }
+    }
+    hearWindows(false);
+    s.contexts.onChange(() => hearWindows(true));
+    for (const p of [tr.loopStart, tr.loopStop, tr.looping, tr.playStart]) p?.onChange?.(() => { if (live()) redraw(); });
     await loadWritten();
     await loadParams();
   }
