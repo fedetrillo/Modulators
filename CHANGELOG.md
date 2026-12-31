@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 — 2026-12-31
 
+- **Fixed: stuck on the first track.** Modulators now follows the track you are working on in LUNA, also when several tracks are selected or when you click an insert or a channel strip. Before, it stayed on the first selected track.
+- Clearing the selection no longer stops it from following the track.
+- Changing track while the list is loading no longer mixes the plug-ins of both tracks.
+- If you change track while it is still measuring or writing, it says which track it is finishing, and Write and Clear wait until it is done. The automation goes to the track and range you chose.
+- After opening another session, the window no longer reacts to the previous one.
 - **LUNA Builder SDK 3.1.3:** `vendor/luna.global.js` is now the 3.1.3 build (was 3.1.2). The manifest drops the unused `engines` field.
 
 ## 1.1.0 — 2026-11-30
