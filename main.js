@@ -196,19 +196,24 @@
     if (s !== built) return;
     await s.musical.ready();
     say(null);
-    const tr = s.transport, tl = s.musical.timeline, ctx = s.context;
+    const tr = s.transport, tl = s.musical.timeline;
     const TPB = Luna.TICKS_PER_BEAT;
     let busy = false, busyTrack = null, loading = false, lastSteps = 0;
     const live = () => s === built;   // false once another session has taken over the window
 
-    // The track being worked on: LUNA's focused track, which also moves when an insert or a channel
-    // strip is clicked. The selection only decides when the focus is on no track (a bus, or nothing).
-    const track = () => {
-      const focused = s.tracks.byId(ctx.lastSelectedTrack.value);
+    // Each LUNA window keeps its own focused track and selection, in its own context: `main`, and
+    // `alt_N` for the extra windows. `ctx` is the one the user last clicked in.
+    let ctx = s.context;
+    const windowOf = (c) => String(c.path).split('/').pop();
+    const trackIn = (c) => {
+      const focused = s.tracks.byId(c.lastSelectedTrack.value);
       if (focused) return focused;
-      const ids = ctx.selectionTracks.value;
+      const ids = c.selectionTracks.value;
       return (Array.isArray(ids) ? ids : []).map((id) => s.tracks.byId(id)).find(Boolean) ?? null;
     };
+    // The track being worked on: LUNA's focused track, which also moves when an insert or a channel
+    // strip is clicked. The selection only decides when the focus is on no track (a bus, or nothing).
+    const track = () => trackIn(ctx);
     const refreshButtons = () => { if (live()) $('write').disabled = $('clear').disabled = busy || loading || !params.length; };
     // Progress of a job; if the user has moved to another track meanwhile, say which one it is on.
     const progress = (key) => { if (busyTrack && paramTrack !== busyTrack) say('busyOn', { t: busyTrack.name.value }); else if (key) say(key); };
@@ -592,7 +597,7 @@
     $('undo').onclick = async () => { if (!lastSteps) return; try { await s.undo(lastSteps); lastSteps = 0; say('undone', {}, 'ok', 3000); } catch (e) { say('failed', { e: errText(e) }, 'bad', 6000); } };
     $('ver').onclick = async (ev) => {
       if (!ev.altKey) return;
-      const text = JSON.stringify({ version: VERSION, window: fitInfo, ua: navigator.userAgent, track: paramTrack?.name.value, param: current()?.label, span: span(), opts, log }, null, 2);
+      const text = JSON.stringify({ version: VERSION, window: fitInfo, ua: navigator.userAgent, track: paramTrack?.name.value, lunaWindow: windowOf(ctx), param: current()?.label, span: span(), opts, log }, null, 2);
       try { if (await AddOnCopy(text)) say('report', {}, 'ok', 5000); } catch { /* nothing */ }
     };
     let loadTimer;
@@ -616,8 +621,27 @@
       if (sig !== lastSig) { if (lastSig) tables.clear(); lastSig = sig; reload(); }
     }, 1500);
     window.addEventListener('focus', () => { lastSig = ''; });
-    for (const p of [ctx.selectionTracks, ctx.lastSelectedTrack]) p?.onChange?.(() => { if (live() && track() !== paramTrack) void loadParams(); });
-    for (const p of [ctx.selectionStart, ctx.selectionStop, tr.loopStart, tr.loopStop, tr.looping, tr.playStart]) p?.onChange?.(() => { if (live()) redraw(); });
+    const follow = () => { if (track() !== paramTrack) void loadParams(); else redraw(); };
+    const heard = new Map();   // window -> its context, once listened to
+    function hearWindow(c, isNew) {
+      const from = Date.now();
+      const touched = () => {
+        if (!live() || heard.get(windowOf(c)) !== c) return;
+        // A window that has just opened reports its values as they load: that is not a click.
+        if (c !== ctx && trackIn(c) && !(isNew && Date.now() - from < 500)) ctx = c;
+        if (c === ctx) follow();
+      };
+      for (const p of [c.lastSelectedTrack, c.selectionTracks, c.selectionStart, c.selectionStop]) p.onChange(touched);
+    }
+    function hearWindows(isNew) {
+      if (!live()) return;
+      const open = [s.context, ...s.contexts.items.filter((c) => /^alt_\d+$/.test(windowOf(c)))];
+      for (const c of open) if (!heard.has(windowOf(c))) { heard.set(windowOf(c), c); hearWindow(c, isNew); }
+      for (const [k, c] of heard) if (!open.includes(c)) { heard.delete(k); if (c === ctx) { ctx = s.context; follow(); } }
+    }
+    hearWindows(false);
+    s.contexts.onChange(() => hearWindows(true));
+    for (const p of [tr.loopStart, tr.loopStop, tr.looping, tr.playStart]) p?.onChange?.(() => { if (live()) redraw(); });
     await loadWritten();
     await loadParams();
   }

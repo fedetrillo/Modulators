@@ -3,6 +3,7 @@
 ## 1.1.1 — 2026-12-31
 
 - **Fixed: stuck on the first track.** Modulators now follows the track you are working on in LUNA, also when several tracks are selected or when you click an insert or a channel strip. Before, it stayed on the first selected track.
+- **LUNA's second window:** Modulators now follows the track and range of the LUNA window you last clicked in. Before, it only followed the main window. The report says which window it is following.
 - Clearing the selection no longer stops it from following the track.
 - Changing track while the list is loading no longer mixes the plug-ins of both tracks.
 - If you change track while it is still measuring or writing, it says which track it is finishing, and Write and Clear wait until it is done. The automation goes to the track and range you chose.
